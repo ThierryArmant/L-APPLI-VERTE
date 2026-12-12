@@ -8,11 +8,15 @@ function initialiser(){
  if(dir.getSharingAccess()!==DriveApp.Access.PRIVATE||DriveApp.getFileById(db.getId()).getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Accès privé requis');
  const a=db.getSheetByName('Acces');
  if(a.getLastRow()===1)a.appendRow([Utilities.getUuid(),'Collège Jean Giono','Essai','Pilote','',new Date(Date.now()+30*86400000)]);
+ if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='actualiser'))ScriptApp.newTrigger('actualiser').forSpreadsheet(db).onEdit().create();
  console.log(db.getUrl());
 }
 function texte_(v,n){
  const s=String(v||'').trim().slice(0,n);
  return /^[=+@-]/.test(s)?"'"+s:s
+}
+function actualiser(e){
+ if(e.range.getSheet().getName()==='Envois')recalculer();
 }
 function reponse_(ok){return ContentService.createTextOutput(JSON.stringify({ok:ok})).setMimeType(ContentService.MimeType.JSON)}
 function doPost(e){
@@ -28,14 +32,17 @@ function doPost(e){
     if(!a||!a[1]||!a[3])return reponse_(false);
     const sheet=db.getSheetByName('Envois'),rows=sheet.getDataRange().getValues().slice(1);
     const old=rows.find(r=>r[0]===x.id);
-    if(old)return reponse_(old[2]===a[1]&&old[3]===a[2]&&old[4]===a[3]);
+    if(old){
+      if(old[2]!==a[1]||old[3]!==a[2]||old[4]!==a[3])return reponse_(false);
+      medias_(db,old);return reponse_(true);
+    }
     if(rows.filter(r=>r[2]===a[1]&&r[4]===a[3]&&Date.now()-r[1]<3600000).length>=30)return reponse_(false);
     let row=[x.id,new Date(),a[1],a[2],a[3]];
     if(x.kind==='Course'){
       if(!a[4]||!Number.isInteger(x.seconds)||x.seconds<1||x.seconds>86400||!Number.isInteger(x.points)||Math.abs(x.points)>100000)return reponse_(false);
       row.push(a[4],'Course','','','',x.points,x.seconds,false);
     }else{
-      if(!['Ramassage','Tri','Réemploi','Anti-gaspillage'].includes(x.kind)||!['Plastique','Papier / carton','Métal','Verre','Textile','Aliments','Autre'].includes(x.material)||!Array.isArray(x.pics)||x.pics.length!==2)return reponse_(false);
+      if(!['Ramassage','Tri','Réemploi','Anti-gaspillage','Action solidaire'].includes(x.kind)||!['Plastique','Papier / carton','Papier','Carton','Métal','Verre','Textile','Aliments','Piles','Ampoules','Pneus','Mégots','Cartouches','Polystyrène','Masques','Ordures ménagères','Autre'].includes(x.material)||!Array.isArray(x.pics)||x.pics.length!==2)return reponse_(false);
       const dir=DriveApp.getFolderById(p.getProperty('PHOTOS'));
       if(dir.getSharingAccess()!==DriveApp.Access.PRIVATE)return reponse_(false);
       const blobs=x.pics.map((v,i)=>{
@@ -47,10 +54,16 @@ function doPost(e){
       const links=blobs.map(b=>{const files=dir.getFilesByName(b.getName());const file=files.hasNext()?files.next():dir.createFile(b);if(file.getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Photo non privée');return file.getUrl()});
       row.push('',x.kind,x.material,links[0],links[1],'','',false,texte_(x.note,240),texte_(x.challenge,120),texte_(x.team,40));
     }
-    sheet.appendRow(row);
+    sheet.appendRow(row);medias_(db,row);
     sheet.getRange(sheet.getLastRow(),13).insertCheckboxes();
     SpreadsheetApp.flush();return reponse_(true)
   }catch(err){return reponse_(false)}finally{if(lock.hasLock())lock.releaseLock()}
+}
+function medias_(db,row){
+ if(row[6]==='Course')return;
+ const m=db.getSheetByName('Médias');
+ const known=m.getDataRange().getValues().filter(r=>r[0]===row[0]).map(r=>r[1]);
+ ['Avant','Après'].forEach((role,i)=>{if(!known.includes(role))m.appendRow([row[0],role,i+1,row[8+i],texte_(row[13],240)])});
 }
 // Une ligne validée vaut une action. Meilleure performance par équipe et parcours, puis départage au temps.
 function bilan_(rows){
@@ -65,6 +78,7 @@ function bilan_(rows){
     if(r[12]!==true)continue;
     const school=r[2],team=[school,r[3],r[4]].join(' / ');
     if(r[6]==='Course'){add('Course',r[5],team,r[10],r[11]);continue}
+    if(r[14])add('Défis',r[14],team,1,'');
     add('Établissements','Toutes actions',school,1,'');
     add('Actions',r[6],school,1,'');
     add('Matières',r[7],school,1,'');
