@@ -1,0 +1,77 @@
+// Projet Apps Script autonome privé. Exécuter initialiser une fois en tant que propriétaire.
+// Dans Acces, renseigner un code aléatoire par équipe (UUID), ses libellés, le parcours et une date limite.
+// Déployer uniquement après contrôle des accès. Aucun accès en lecture aux photos par HTTP.
+function initialiser(){
+  const p=PropertiesService.getScriptProperties();
+  if(p.getProperty('BASE')) throw Error('Déjà initialisé');
+  const db=SpreadsheetApp.create('Appli Verte — résultats privés');
+  const dir=DriveApp.createFolder('Appli Verte — photos privées');
+  const access=db.getSheets()[0].setName('Acces');
+  access.appendRow(['Code privé','Établissement','Classe','Équipe','Parcours','Expiration']);
+  db.insertSheet('Envois').appendRow(['Identifiant','Date','Établissement','Classe','Équipe','Parcours','Type','Matière','Avant','Après','Points','Secondes','Validé']);
+  db.insertSheet('Classements');
+  p.setProperties({BASE:db.getId(),PHOTOS:dir.getId()});
+  console.log(db.getUrl());
+}
+function reponse_(ok){return ContentService.createTextOutput(JSON.stringify({ok:ok})).setMimeType(ContentService.MimeType.JSON)}
+function doPost(e){
+  const lock=LockService.getScriptLock();
+  try{
+    if(!e.postData||e.postData.length>1800000)return reponse_(false);
+    const x=JSON.parse(e.postData.contents);
+    if(!/^[a-zA-Z0-9-]{24,64}$/.test(x.code||'')||!/^[a-f0-9-]{36}$/i.test(x.id||''))return reponse_(false);
+    if(!lock.tryLock(5000))return reponse_(false);
+    const p=PropertiesService.getScriptProperties(),db=SpreadsheetApp.openById(p.getProperty('BASE'));
+    const a=db.getSheetByName('Acces').getDataRange().getValues().slice(1).find(r=>r[0]===x.code&&r[5] instanceof Date&&r[5]>new Date());
+    if(!a||!a[1]||!a[3])return reponse_(false);
+    const sheet=db.getSheetByName('Envois'),rows=sheet.getDataRange().getValues().slice(1);
+    if(rows.some(r=>r[0]===x.id))return reponse_(true);
+    if(rows.filter(r=>r[2]===a[1]&&r[4]===a[3]&&Date.now()-r[1]<3600000).length>=30)return reponse_(false);
+    let row=[x.id,new Date(),a[1],a[2],a[3]];
+    if(x.kind==='Course'){
+      if(!a[4]||!Number.isInteger(x.seconds)||x.seconds<1||x.seconds>86400||!Number.isInteger(x.points)||Math.abs(x.points)>100000)return reponse_(false);
+      row.push(a[4],'Course','','','',x.points,x.seconds,false);
+    }else{
+      if(!['Ramassage','Tri','Réemploi','Anti-gaspillage'].includes(x.kind)||!['Plastique','Papier / carton','Métal','Verre','Textile','Aliments','Autre'].includes(x.material)||!Array.isArray(x.pics)||x.pics.length!==2)return reponse_(false);
+      const dir=DriveApp.getFolderById(p.getProperty('PHOTOS'));
+      if(dir.getSharingAccess()!==DriveApp.Access.PRIVATE)return reponse_(false);
+      const blobs=x.pics.map((v,i)=>{
+        if(typeof v!=='string'||!v.startsWith('data:image/jpeg;base64,/9j/')||v.length>850000)throw Error('JPEG');
+        const b=Utilities.base64Decode(v.split(',')[1]);
+        if(b.length<100||b[b.length-2]!==-1||b[b.length-1]!==-39)throw Error('JPEG');
+        return Utilities.newBlob(b,'image/jpeg',x.id+'-'+i+'.jpg')
+      });
+      const links=blobs.map(b=>{const files=dir.getFilesByName(b.getName());return (files.hasNext()?files.next():dir.createFile(b)).getUrl()});
+      row.push('',x.kind,x.material,links[0],links[1],'','',false);
+    }
+    sheet.appendRow(row);
+    sheet.getRange(sheet.getLastRow(),13).insertCheckboxes();
+    SpreadsheetApp.flush();return reponse_(true)
+  }catch(err){return reponse_(false)}finally{if(lock.hasLock())lock.releaseLock()}
+}
+// Une ligne validée vaut une action. Meilleure performance par équipe et parcours, puis départage au temps.
+function bilan_(rows){
+  const scores=new Map();
+  function add(mode,group,name,n,time){
+    const k=JSON.stringify([mode,group,name]),old=scores.get(k);
+    if(!old)scores.set(k,[mode,group,name,n,time]);
+    else if(mode!=='Course')old[3]+=n;
+    else if(n>old[3]||n===old[3]&&time<old[4])scores.set(k,[mode,group,name,n,time])
+  }
+  for(const r of rows){
+    if(r[12]!==true)continue;
+    const school=r[2],team=[school,r[3],r[4]].join(' / ');
+    if(r[6]==='Course'){add('Course',r[5],team,r[10],r[11]);continue}
+    add('Établissements','Toutes actions',school,1,'');
+    add('Actions',r[6],school,1,'');
+    add('Matières',r[7],school,1,'');
+    add('Classes',school,r[3],1,'');
+    add('Équipes','Toutes actions',team,1,'');
+  }
+  return Array.from(scores.values()).sort((a,b)=>a[0].localeCompare(b[0])||String(a[1]).localeCompare(String(b[1]))||b[3]-a[3]||a[4]-b[4]);
+}
+function recalculer(){
+  const db=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('BASE'));
+  const out=db.getSheetByName('Classements'),rows=bilan_(db.getSheetByName('Envois').getDataRange().getValues().slice(1));
+  out.clearContents();out.getRange(1,1,rows.length+1,5).setValues([['Classement','Groupe','Participant','Actions ou points','Secondes'],...rows]);
+}
