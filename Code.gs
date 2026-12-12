@@ -24,10 +24,11 @@ function doPost(e){
   try{
     if(!e.postData||e.postData.length>1800000)return reponse_(false);
     const x=JSON.parse(e.postData.contents);
-    if(!/^[a-zA-Z0-9-]{24,64}$/.test(x.code||'')||!/^[a-f0-9-]{36}$/i.test(x.id||''))return reponse_(false);
+    if(!/^[a-f0-9-]{36}$/i.test(x.id||'')||x.website)return reponse_(false);
     if(!lock.tryLock(5000))return reponse_(false);
     const p=PropertiesService.getScriptProperties(),db=SpreadsheetApp.openById(p.getProperty('BASE'));
-    const a=db.getSheetByName('Acces').getDataRange().getValues().slice(1).find(r=>r[0]===x.code&&r[5] instanceof Date&&r[5]>new Date());
+    const libre=x.kind!=='Course'&&!x.code;
+    const a=libre?['','Participation libre','',texte_(x.team,40)||'Public','']:x.code&&db.getSheetByName('Acces').getDataRange().getValues().slice(1).find(r=>r[0]===x.code&&r[5] instanceof Date&&r[5]>new Date());
     if(DriveApp.getFileById(db.getId()).getSharingAccess()!==DriveApp.Access.PRIVATE)return reponse_(false);
     if(!a||!a[1]||!a[3])return reponse_(false);
     const sheet=db.getSheetByName('Envois'),rows=sheet.getDataRange().getValues().slice(1);
@@ -36,7 +37,10 @@ function doPost(e){
       if(old[2]!==a[1]||old[3]!==a[2]||old[4]!==a[3])return reponse_(false);
       medias_(db,old);return reponse_(true);
     }
-    if(rows.filter(r=>r[2]===a[1]&&r[4]===a[3]&&Date.now()-r[1]<3600000).length>=30)return reponse_(false);
+    if(libre){
+      const recent=rows.filter(r=>r[2]==='Participation libre'&&Date.now()-r[1]<86400000);
+      if(recent.length>=500||recent.filter(r=>Date.now()-r[1]<60000).length>=40)return reponse_(false);
+    }else if(rows.filter(r=>r[2]===a[1]&&r[4]===a[3]&&Date.now()-r[1]<3600000).length>=30)return reponse_(false);
     let row=[x.id,new Date(),a[1],a[2],a[3]];
     if(x.kind==='Course'){
       if(!a[4]||!Number.isInteger(x.seconds)||x.seconds<1||x.seconds>86400||!Number.isInteger(x.points)||Math.abs(x.points)>100000)return reponse_(false);
@@ -79,11 +83,11 @@ function bilan_(rows){
     const school=r[2],team=[school,r[3],r[4]].join(' / ');
     if(r[6]==='Course'){add('Course',r[5],team,r[10],r[11]);continue}
     if(r[14])add('Défis',r[14],team,1,'');
-    add('Établissements','Toutes actions',school,1,'');
+    if(school!=='Participation libre')add('Établissements','Toutes actions',school,1,'');
     add('Actions',r[6],school,1,'');
     add('Matières',r[7],school,1,'');
-    add('Classes',school,r[3],1,'');
-    add('Équipes','Toutes actions',team,1,'');
+    if(r[3])add('Classes',school,r[3],1,'');
+    if(r[4]!=='Public')add('Équipes','Toutes actions',team,1,'');
   }
   return Array.from(scores.values()).sort((a,b)=>a[0].localeCompare(b[0])||String(a[1]).localeCompare(String(b[1]))||b[3]-a[3]||a[4]-b[4]);
 }
