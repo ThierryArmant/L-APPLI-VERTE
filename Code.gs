@@ -42,7 +42,7 @@ function doPost(e){
       if(!a[4]||!Number.isInteger(x.seconds)||x.seconds<1||x.seconds>86400||!Number.isInteger(x.points)||Math.abs(x.points)>100000)return reponse_(false);
       row.push(a[4],'Course','','','',x.points,x.seconds,false);
     }else{
-      if(!['Ramassage','Tri','Réemploi','Anti-gaspillage','Action solidaire'].includes(x.kind)||!['Plastique','Papier / carton','Papier','Carton','Métal','Verre','Textile','Aliments','Piles','Ampoules','Pneus','Mégots','Cartouches','Polystyrène','Masques','Ordures ménagères','Autre'].includes(x.material)||!Array.isArray(x.pics)||x.pics.length!==2)return reponse_(false);
+      if(!['Ramassage','Tri','Réemploi','Anti-gaspillage','Action solidaire'].includes(x.kind)||!['Plastique','Papier / carton','Papier','Carton','Métal','Verre','Textile','Aliments','Piles','Ampoules','Pneus','Mégots','Cartouches','Polystyrène','Masques','Ordures ménagères','Autre'].includes(x.material)||!Array.isArray(x.pics)||x.pics.length<1||x.pics.length>2)return reponse_(false);
       const dir=DriveApp.getFolderById(p.getProperty('PHOTOS'));
       if(dir.getSharingAccess()!==DriveApp.Access.PRIVATE)return reponse_(false);
       const blobs=x.pics.map((v,i)=>{
@@ -52,7 +52,7 @@ function doPost(e){
         return Utilities.newBlob(b,'image/jpeg',x.id+'-'+i+'.jpg')
       });
       const links=blobs.map(b=>{const files=dir.getFilesByName(b.getName());const file=files.hasNext()?files.next():dir.createFile(b);if(file.getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Photo non privée');return file.getUrl()});
-      row.push('',x.kind,x.material,links[0],links[1],'','',false,texte_(x.note,240),texte_(x.challenge,120),texte_(x.team,40));
+      row.push('',x.kind,x.material,links[0],links[1]||'','','',false,texte_(x.note,240),texte_(x.challenge,120),texte_(x.team,40));
     }
     sheet.appendRow(row);medias_(db,row);
     sheet.getRange(sheet.getLastRow(),13).insertCheckboxes();
@@ -63,7 +63,7 @@ function medias_(db,row){
  if(row[6]==='Course')return;
  const m=db.getSheetByName('Médias');
  const known=m.getDataRange().getValues().filter(r=>r[0]===row[0]).map(r=>r[1]);
- ['Avant','Après'].forEach((role,i)=>{if(!known.includes(role))m.appendRow([row[0],role,i+1,row[8+i],texte_(row[13],240)])});
+ ['Avant','Après'].forEach((role,i)=>{if(row[8+i]&&!known.includes(role))m.appendRow([row[0],role,i+1,row[8+i],texte_(row[13],240)])});
 }
 // Une ligne validée vaut une action. Meilleure performance par équipe et parcours, puis départage au temps.
 function bilan_(rows){
