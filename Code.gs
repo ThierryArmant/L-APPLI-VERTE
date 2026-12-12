@@ -33,9 +33,31 @@ function doPost(e){
     if(!a||!a[1]||!a[3])return reponse_(false);
     const sheet=db.getSheetByName('Envois'),rows=sheet.getDataRange().getValues().slice(1);
     const old=rows.find(r=>r[0]===x.id);
+    const hash=typeof x.secret==='string'&&/^[a-f0-9-]{36}$/i.test(x.secret)?Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,x.id+':'+x.secret)):'';
+    if(x.operation==='remove'){
+      if(!old||!hash||old[17]!==hash||old[6]==='Course')return reponse_(false);
+      const n=rows.indexOf(old)+2;
+      sheet.getRange(n,13).setValue(false);
+      SpreadsheetApp.flush();
+      recalculer();
+      const dir=DriveApp.getFolderById(p.getProperty('PHOTOS'));
+      for(let i=0;i<2;i++)if(old[8+i]){
+        const files=dir.getFilesByName(x.id+'-'+i+'.jpg');
+        while(files.hasNext()){
+          const file=files.next();
+          if(file.getUrl()===old[8+i]&&!file.isTrashed())file.setTrashed(true);
+        }
+      }
+      const media=db.getSheetByName('Médias'),data=media.getDataRange().getValues();
+      for(let j=data.length-1;j>0;j--)if(data[j][0]===x.id)media.deleteRow(j+1);
+      sheet.deleteRow(n);
+      SpreadsheetApp.flush();
+      return json_({ok:true,removed:true});
+    }
+    if(x.operation)return reponse_(false);
     if(old){
       if(old[2]!==a[1]||old[3]!==a[2]||old[4]!==a[3])return reponse_(false);
-      medias_(db,old);return json_({ok:true,published:old[16]==='ALBERT_V1'&&old[12]===true});
+      medias_(db,old);return json_({ok:true,removable:!!hash&&hash===old[17],published:old[16]==='ALBERT_V1'&&old[12]===true});
     }
     if(libre){
       const recent=rows.filter(r=>r[2]==='Participation libre'&&Date.now()-r[1]<86400000);
@@ -64,10 +86,14 @@ function doPost(e){
       const links=blobs.map(b=>{const files=dir.getFilesByName(b.getName());const file=files.hasNext()?files.next():dir.createFile(b);if(file.getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Photo non privée');return file.getUrl()});
       row.push('',x.kind,x.material,links[0],links[1]||'','','',false,texte_(x.note,240),texte_(x.challenge,120),texte_(x.team,40),approval);
       row[12]=!!approval;
+      if(hash){
+        if(!sheet.getRange(1,18).getValue())sheet.getRange(1,18).setValue('Empreinte suppression');
+        row[17]=hash;
+      }
     }
     sheet.appendRow(row);medias_(db,row);
     sheet.getRange(sheet.getLastRow(),13).insertCheckboxes().setValue(row[12]);
-    SpreadsheetApp.flush();if(row[16])recalculer();return json_({ok:true,published:!!row[16]})
+    SpreadsheetApp.flush();if(row[16])recalculer();return json_({ok:true,removable:!!row[17],published:!!row[16]})
   }catch(err){return reponse_(false)}finally{if(lock.hasLock())lock.releaseLock()}
 }
 function medias_(db,row){
