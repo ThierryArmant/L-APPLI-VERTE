@@ -2,16 +2,17 @@
 // Dans Acces, renseigner un code aléatoire par équipe (UUID), ses libellés, le parcours et une date limite.
 // Déployer uniquement après contrôle des accès. Aucun accès en lecture aux photos par HTTP.
 function initialiser(){
-  const p=PropertiesService.getScriptProperties();
-  if(p.getProperty('BASE')) throw Error('Déjà initialisé');
-  const db=SpreadsheetApp.create('Appli Verte — résultats privés');
-  const dir=DriveApp.createFolder('Appli Verte — photos privées');
-  const access=db.getSheets()[0].setName('Acces');
-  access.appendRow(['Code privé','Établissement','Classe','Équipe','Parcours','Expiration']);
-  db.insertSheet('Envois').appendRow(['Identifiant','Date','Établissement','Classe','Équipe','Parcours','Type','Matière','Avant','Après','Points','Secondes','Validé']);
-  db.insertSheet('Classements');
-  p.setProperties({BASE:db.getId(),PHOTOS:dir.getId()});
-  console.log(db.getUrl());
+ const p=PropertiesService.getScriptProperties();
+ const db=SpreadsheetApp.openById(p.getProperty('BASE'));
+ const dir=DriveApp.getFolderById(p.getProperty('PHOTOS'));
+ if(dir.getSharingAccess()!==DriveApp.Access.PRIVATE||DriveApp.getFileById(db.getId()).getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Accès privé requis');
+ const a=db.getSheetByName('Acces');
+ if(a.getLastRow()===1)a.appendRow([Utilities.getUuid(),'Collège Jean Giono','Essai','Pilote','',new Date(Date.now()+30*86400000)]);
+ console.log(db.getUrl());
+}
+function texte_(v,n){
+ const s=String(v||'').trim().slice(0,n);
+ return /^[=+@-]/.test(s)?"'"+s:s
 }
 function reponse_(ok){return ContentService.createTextOutput(JSON.stringify({ok:ok})).setMimeType(ContentService.MimeType.JSON)}
 function doPost(e){
@@ -23,9 +24,11 @@ function doPost(e){
     if(!lock.tryLock(5000))return reponse_(false);
     const p=PropertiesService.getScriptProperties(),db=SpreadsheetApp.openById(p.getProperty('BASE'));
     const a=db.getSheetByName('Acces').getDataRange().getValues().slice(1).find(r=>r[0]===x.code&&r[5] instanceof Date&&r[5]>new Date());
+    if(DriveApp.getFileById(db.getId()).getSharingAccess()!==DriveApp.Access.PRIVATE)return reponse_(false);
     if(!a||!a[1]||!a[3])return reponse_(false);
     const sheet=db.getSheetByName('Envois'),rows=sheet.getDataRange().getValues().slice(1);
-    if(rows.some(r=>r[0]===x.id))return reponse_(true);
+    const old=rows.find(r=>r[0]===x.id);
+    if(old)return reponse_(old[2]===a[1]&&old[3]===a[2]&&old[4]===a[3]);
     if(rows.filter(r=>r[2]===a[1]&&r[4]===a[3]&&Date.now()-r[1]<3600000).length>=30)return reponse_(false);
     let row=[x.id,new Date(),a[1],a[2],a[3]];
     if(x.kind==='Course'){
@@ -41,8 +44,8 @@ function doPost(e){
         if(b.length<100||b[b.length-2]!==-1||b[b.length-1]!==-39)throw Error('JPEG');
         return Utilities.newBlob(b,'image/jpeg',x.id+'-'+i+'.jpg')
       });
-      const links=blobs.map(b=>{const files=dir.getFilesByName(b.getName());return (files.hasNext()?files.next():dir.createFile(b)).getUrl()});
-      row.push('',x.kind,x.material,links[0],links[1],'','',false);
+      const links=blobs.map(b=>{const files=dir.getFilesByName(b.getName());const file=files.hasNext()?files.next():dir.createFile(b);if(file.getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Photo non privée');return file.getUrl()});
+      row.push('',x.kind,x.material,links[0],links[1],'','',false,texte_(x.note,240),texte_(x.challenge,120),texte_(x.team,40));
     }
     sheet.appendRow(row);
     sheet.getRange(sheet.getLastRow(),13).insertCheckboxes();
