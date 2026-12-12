@@ -23,9 +23,9 @@ dialog::backdrop{background:#031e19da}dialog[open]{display:flex;flex-direction:c
 dialog img{min-height:0;max-height:54vh;max-height:54dvh;object-fit:contain;flex:1 1 auto}
 dialog h2,dialog p{margin:0;overflow-wrap:anywhere}dialog p{white-space:pre-wrap;overflow:auto;max-height:24dvh;flex-shrink:0}dialog button{flex-shrink:0}
 body:has(dialog[open]){overflow:hidden}
-nav button{display:flex;flex-direction:column;align-items:center;min-width:0;font-size:clamp(10px,3vw,12px);line-height:1.13}nav button span{max-width:100%;height:2.3em;display:grid;place-items:center;overflow-wrap:anywhere}nav button:last-child span{max-width:5em}body{padding-bottom:calc(120px + env(safe-area-inset-bottom))}#choice .banner:first-of-type{background:linear-gradient(#add6f8,#fff)}#choice .banner:first-of-type img{object-fit:contain;object-position:center!important}</style>
+nav button{display:flex;flex-direction:column;align-items:center;min-width:0;font-size:clamp(10px,3vw,12px);line-height:1.13}nav button span{max-width:100%;height:2.3em;display:grid;place-items:center;overflow-wrap:anywhere}nav button:last-child span{max-width:5em}body{padding-bottom:calc(120px + env(safe-area-inset-bottom))}#choice .banner:first-of-type{background:linear-gradient(#add6f8,#fff)}#choice .banner:first-of-type img{object-fit:contain;object-position:center!important}.pair .picker{display:block}.removePic[hidden]{display:none}.pair .removePic,#discard{color:#972421;font-size:15px;padding:12px 3px;min-height:44px}#review img{object-fit:contain;width:100%;max-height:48dvh}#review button{min-height:44px;margin:0}</style>
 <header><span>🌱 L’Appli Verte</span><small>Orange</small></header>
-<dialog aria-labelledby="pictureTitle" aria-describedby="pictureNote"><h2 id="pictureTitle"></h2><img alt=""><p id="pictureNote"></p><button onclick="this.parentNode.close()">Fermer</button></dialog><nav aria-label="Navigation principale"></nav><main></main><footer>Photographie ton action sans montrer de visage. Ne donne aucune information personnelle dans ta description.</footer>
+<dialog aria-labelledby="pictureTitle" aria-describedby="pictureNote"><h2 id="pictureTitle"></h2><img alt=""><p id="pictureNote"></p><button onclick="this.parentNode.close()">Fermer</button></dialog><dialog id="review" aria-labelledby="reviewTitle"><h2 id="reviewTitle"></h2><img alt="Photo à vérifier"><button id="keep">OK</button><button class="secondary" id="retry">Refaire</button><button class="secondary" id="discard">Supprimer</button></dialog><nav aria-label="Navigation principale"></nav><main></main><footer>Photographie ton action sans montrer de visage. Ne donne aucune information personnelle dans ta description.</footer>
 <script>
 const $=s=>document.querySelector(s), main=$('main'), endpoint='https://script.google.com/macros/s/AKfycbxywVJk2HYEWoTSIvzYwf1iyOJvB0WBrKkpcTz1Bdrz6va3CWKJ5n_z1aw6Zn0xe8Ff/exec', teams=['🦊 Renards','🐺 Loups','🐸 Grenouilles','🐝 Abeilles'], titles=['Accueil','Agir','Course','Galerie','Défis groupes'], data=[];
 const icons=['M3 10L12 3 21 10V21H15V14H9V21H3Z','M3 7H7L9 4H15L17 7H21V20H3ZM16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13','M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M16 8L13 13 8 16 11 11Z','M3 4H21V20H3ZM3 17L9 11 13 15 16 12 21 17M16 8H16.1','M15 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M6 20v-2a6 6 0 0 1 12 0v2ZM18 5a3 3 0 0 1 0 6M19 14q4 0 4 6h-2M6 5a3 3 0 0 0 0 6M5 14q-4 0-4 6h2'];
@@ -62,30 +62,66 @@ function joinGroup(i){
  main.querySelector('h2').insertAdjacentHTML('afterend','<p>'+groupGoals[i]+'</p>');
  if(i!==1)$('select[name=material]').selectedIndex=i===2?1:0;
 }
-function act(){main.innerHTML=`<article><h2>Mon action verte</h2><p>Participation libre, sans compte. Évite les visages et les noms.</p><p id="modeEnvoi" role="status">Vérification du mode d’envoi…</p><form><div class="grid"><label>Mon geste<select name="kind"><option>Ramassage</option><option>Tri</option><option>Réemploi</option><option>Anti-gaspillage</option><option>Action solidaire</option></select></label><label>Matière<select name="material">${['Plastique','Papier','Métal','Verre','Textile','Carton','Aliments','Piles','Ampoules','Pneus','Mégots','Cartouches','Polystyrène','Masques','Ordures ménagères','Autre'].map(x=>'<option>'+x+'</option>').join('')}</select></label></div><div class="pair">${['Avant','Après'].map((x,i)=>`<label class="picker">${x}<span>📷 Photo</span><input aria-label="${x}" type="file" accept="image/*" ${i===0?'required':''} name="p${i}"><img hidden alt="${x}"></label>`).join('')}</div><label>Ma solution<textarea name="note" maxlength="240" rows="2"></textarea></label><input type="text" name="website" hidden autocomplete="off" tabindex="-1"><button disabled>Envoyer mon action</button> <output role="status">${endpoint?'':'Envoi indisponible pendant le raccordement à Google Sheets.'}</output></form></article>`;
+function act(){main.innerHTML=`<article><h2>Mon action verte</h2><p>Participation libre, sans compte. Évite les visages et les noms.</p><p id="modeEnvoi" role="status">Vérification du mode d’envoi…</p><form><div class="grid"><label>Mon geste<select name="kind"><option>Ramassage</option><option>Tri</option><option>Réemploi</option><option>Anti-gaspillage</option><option>Action solidaire</option></select></label><label>Matière<select name="material">${['Plastique','Papier','Métal','Verre','Textile','Carton','Aliments','Piles','Ampoules','Pneus','Mégots','Cartouches','Polystyrène','Masques','Ordures ménagères','Autre'].map(x=>'<option>'+x+'</option>').join('')}</select></label></div><div class="pair">${['Avant','Après'].map((x,i)=>`<div><label class="picker">${x}<span>📷 Photo</span><input aria-label="${x}" type="file" accept="image/*" ${i===0?'required':''} name="p${i}"><img hidden alt="${x}"></label><button type="button" class="secondary removePic" hidden>Supprimer</button></div>`).join('')}</div><label>Ma solution<textarea name="note" maxlength="240" rows="2"></textarea></label><input type="text" name="website" hidden autocomplete="off" tabindex="-1"><button type="submit" disabled>Envoyer mon action</button> <output role="status">${endpoint?'':'Envoi indisponible pendant le raccordement à Google Sheets.'}</output></form></article>`;
 main.insertAdjacentHTML('beforeend','<div id="feed"></div>');renderFeed();
-document.querySelectorAll('input[type=file]').forEach(el=>el.onchange=()=>{let img=el.nextElementSibling;if(img.src)URL.revokeObjectURL(img.src);img.hidden=!el.files.length;if(!img.hidden)img.src=URL.createObjectURL(el.files[0])});
+document.querySelectorAll('input[type=file]').forEach(el=>{
+ const img=el.nextElementSibling, remove=el.parentElement.nextElementSibling, d=$('#review');
+ const clear=()=>{
+   el.value=''; img.hidden=remove.hidden=true;
+   if(img.src)URL.revokeObjectURL(img.src);
+   img.removeAttribute('src');
+ };
+ remove.onclick=()=>{clear();el.focus()};
+ el.onchange=()=>{
+   const file=el.files[0];
+   if(!file){clear();return}
+   if(img.src)URL.revokeObjectURL(img.src);
+   const preview=d.querySelector('img'),url=URL.createObjectURL(file);
+   img.hidden=remove.hidden=true;
+   $('#reviewTitle').textContent='Photo · '+img.alt;
+   $('#keep').disabled=true;
+   preview.onload=()=>{$('#keep').disabled=false};
+   preview.onerror=()=>{$('#reviewTitle').textContent='Photo illisible'};
+   preview.src=url;
+   d.oncancel=e=>{e.preventDefault();$('#discard').click()};
+   function finish(keep){
+     preview.onload=preview.onerror=null;preview.removeAttribute('src');
+     if(keep){img.src=url;img.hidden=remove.hidden=false}
+     else{URL.revokeObjectURL(url);clear()}
+     d.close();
+   }
+   $('#keep').onclick=()=>finish(true);
+   $('#retry').onclick=()=>{finish(false);el.click()};
+   $('#discard').onclick=()=>finish(false);
+   d.showModal();
+ };
+});
 $('form').onsubmit=async e=>{e.preventDefault();let form=e.target,f=new FormData(form);if(!endpoint||form.dataset.busy)return;form.dataset.busy='1';const out=form.querySelector('output');out.textContent='Préparation des photos…';const controls=[...form.elements].filter(el=>el.tagName!=='OUTPUT');controls.forEach(el=>el.disabled=true);try{let pics=[];for(let n of ['p0','p1']){if(n==='p1'&&!f.get(n)?.size)continue;let im=await createImageBitmap(f.get(n)),c=document.createElement('canvas'),s=Math.min(1,800/Math.max(im.width,im.height));c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);pics.push(c.toDataURL('image/jpeg',.72));im.close()}
 const payload={publication:form.dataset.publication==='yes',kind:f.get('kind'),material:f.get('material'),note:f.get('note'),website:f.get('website'),team:form.dataset.team||'',challenge:groupGoals[form.dataset.challenge]||form.dataset.classGoal||'',pics};
 if(pics.some(x=>x.length>850000))throw Error('photo');
 const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload))))).join('-');
 if(form.dataset.fingerprint!==fingerprint){form.dataset.fingerprint=fingerprint;form.dataset.id=crypto.randomUUID()}
 payload.id=form.dataset.id;
+payload.secret=form.dataset.secret||(form.dataset.secret=crypto.randomUUID());
 out.textContent='Envoi en cours…';
 const res=await fetch(endpoint,{method:'POST',body:JSON.stringify(payload),headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',signal:AbortSignal.timeout(60000)});
 if(!res.ok)throw Error('network');
 const reply=await res.json();
 if(reply.ok!==true)throw Error(reply.reason||'refused');
+if(reply.removable){
+ const receipt={id:payload.id,secret:payload.secret,time:Date.now()};
+ try{localStorage.setItem('verte.delete.'+receipt.id,JSON.stringify(receipt))}catch(_){temporary.set(receipt.id,receipt)}
+}
 if(form.isConnected){act();$('form output').textContent=reply.published?'Action publiée dans la galerie.':'Action enregistrée en privé. Publication indisponible.'}
 }catch(err){out.textContent=err.message==='INDISPONIBLE'?'Albert est indisponible. Aucune publication.':err.message==='REFUS'?'Action non publiée. Vérifie le lien avec le développement durable et l’absence de données personnelles.':err.message==='refused'?'Envoi refusé. Vérifie tes photos ou réessaie plus tard.':out.textContent.startsWith('Préparation')?'Photo illisible ou trop volumineuse. Essaie une autre photo.':'Envoi non confirmé. Réessaie sans modifier les champs.'}finally{delete form.dataset.busy;controls.forEach(el=>el.disabled=false)}}}
 function wall(){main.innerHTML='<div class="row"><h2>Galerie</h2><button onclick="show(1)">＋ Ajouter</button></div><div id="feed"></div>';renderFeed()}
 async function loadPublic(){
- const zone=$('#publicFeed'),message=$('#statusFeed'),submit=$('main form button');
+ const zone=$('#publicFeed'),message=$('#statusFeed'),submit=$('main form button[type=submit]');
  if(submit)submit.disabled=true;
  try{
  const res=await fetch(endpoint+'?gallery=1',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(20000)});
  const body=await res.json();
- if(!body.ready)throw Error();
+ if(!zone.isConnected)return;if(!body.ready)throw Error();
  if(submit){submit.form.dataset.publication='yes';$('#modeEnvoi').textContent='Photos et description publiées après accord automatique d’Albert.';submit.disabled=false}
  message.textContent=body.items.length?'Dernières actions publiées':'Pas encore de nouvelle action publiée.';
  for(const item of body.items)for(const [i,pic] of item.pics.entries()){
@@ -95,7 +131,34 @@ async function loadPublic(){
  }
  }catch(_){message.textContent='Publication en attente de la connexion à Albert.';if(submit&&submit.isConnected){$('#modeEnvoi').textContent='Envoi privé uniquement. Cette action restera hors de la galerie publique.';submit.disabled=false}}
 }
-function renderFeed(){const feed=$('#feed');feed.innerHTML='<h2>Actions réalisées</h2><p id="statusFeed">Vérification de la galerie…</p><div class="photos" id="publicFeed"></div>';loadPublic();
+const temporary=new Map();
+function myActions(feed){
+ const receipts=new Map(temporary);
+ try{for(const key of Object.keys(localStorage))if(key.startsWith('verte.delete.')){
+ const r=JSON.parse(localStorage.getItem(key));receipts.set(r.id,r)
+ }}catch(_){}
+ if(!receipts.size)return;
+ const box=document.createElement('details');
+ box.innerHTML='<summary>Mes envois sur cet appareil</summary>';
+ for(const r of [...receipts.values()].sort((a,b)=>b.time-a.time)){
+ const btn=document.createElement('button');btn.className='secondary';
+ btn.textContent='Supprimer · '+new Date(r.time).toLocaleString('fr-FR');
+ btn.onclick=async()=>{
+ if(!confirm('Supprimer cette action, ses photos et ses points ?'))return;
+ btn.disabled=true;
+ try{
+ const res=await fetch(endpoint,{method:'POST',credentials:'omit',body:JSON.stringify({operation:'remove',id:r.id,secret:r.secret}),signal:AbortSignal.timeout(60000)});
+ if(!(await res.json()).removed)throw Error();
+ temporary.delete(r.id);
+ try{localStorage.removeItem('verte.delete.'+r.id)}catch(_){}
+ if(feed.isConnected){renderFeed();feed.insertAdjacentHTML('afterbegin','<p role="status">Action supprimée.</p>')}
+ }catch(_){btn.disabled=false;alert('Suppression non confirmée. Réessaie.')}
+ };
+ box.append(btn)
+ }
+ feed.prepend(box)
+}
+function renderFeed(){const feed=$('#feed');feed.innerHTML='<h2>Actions réalisées</h2><p id="statusFeed">Vérification de la galerie…</p><div class="photos" id="publicFeed"></div>';myActions(feed);loadPublic();
 feed.insertAdjacentHTML('beforeend','<p>Archives du projet</p><div class="photos">'+archives.map((url,i)=>`<button onclick="zoom(archives[${i}],names[${i}],descriptions[${i}])"><img loading="lazy" src="${url}" alt=""><span>${names[i]}</span></button>`).join('')+'</div>')}
 const pts=[[52,181],[93,62],[235,97],[323,182]],codes=['31','42','53'];
 const routes=["Orange · Le Moine","Orange · Collège Jean Giono","Orange · Arc","Orange · Théâtre antique","Orange · Coudoulet","Orange · Argensol","Caderousse · Circuit 1","Caderousse · Circuit 2","Piolenc","Uchaux · VTT","Parcours non renseigné"],results=[[1,"38min",21,10],[0,"48'53",33,13],[1,"31min",21,9],[2,"38'33",39,14],[8,"40. 31min",21,15],[3,"28'50",27,10],[1,"19:47",21,9],[0,"38:16",33,8],[6,"33'04",18,7],[10,"31:36",21,9],[5,"40'53",21,7],[7,"28'37",21,8]];
